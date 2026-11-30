@@ -1,0 +1,73 @@
+; ============================================================
+; ouluchem.com  DNS 记录现状快照（BIND 格式，仅供存档核对）
+;
+; 更新时间：2026-11-30
+; 当前状态：Cloudflare Zone 已建好并通过控制台逐条核对，
+;           NS 仍指向阿里云（dns11/dns12.hichina.com），尚未切换。
+;
+; ★ 重要：网站两条记录已不再是 GitHub Pages 的 IP / CNAME。
+;   它们是 Cloudflare 绑定 Worker 自定义域时自动创建的
+;   "Worker" 类型记录（对公网表现为指向 Cloudflare 代理的 A/AAAA）。
+;   因此下面用注释标注，不要按字面手工重建这些值。
+;
+; ★ 邮件 8 条记录（MX 3 + SPF + DKIM + DMARC + mail/smtp/imap/pop3）
+;   与切换前完全一致，全部"仅 DNS（灰色云朵）"。
+; ============================================================
+
+$TTL 600
+$ORIGIN ouluchem.com.
+
+; ---------- 网站：已迁移到 Cloudflare Workers（项目 ouluchem-site） ----------
+; 根域 ouluchem.com  → Worker 自定义域（Production），Proxied
+; www.ouluchem.com   → Worker 自定义域（Production），Proxied
+;
+; 在 Cloudflare DNS 页面里这两条显示为：
+;   类型 = Worker      名称 = @ / www      内容 = ouluchem-site      代理 = Proxied
+; 它们由"绑定自定义域"自动创建，不需要也不应该手工录入 IP。
+;
+; 原 GitHub Pages 的 3 条根域 A 记录（185.199.108/109/110.153）
+; 与 www 的 CNAME（jakie2026.github.io）已于迁移过程中删除，
+; 原因是它们会阻止绑定 Worker 自定义域（报
+; "already has externally managed DNS records"）。
+;
+; 回滚到 GitHub Pages 的方法：见 dns/DNS-切换清单.md 第五节。
+
+; ---------- 企业邮箱：阿里云企业邮（邮件收发命脉，逐条核对） ----------
+@       600  IN  MX     5   mx1.qiye.aliyun.com.
+@       600  IN  MX     10  mx2.qiye.aliyun.com.
+@       600  IN  MX     15  mx3.qiye.aliyun.com.
+
+; SPF：只允许阿里云企业邮代发，其余一律拒绝（-all）
+@       600  IN  TXT    "v=spf1 include:spf.qiye.aliyun.com -all"
+
+; DKIM：选择器 default，2048 位，公钥原文照抄，不要换行不要加空格
+default._domainkey  600  IN  TXT  "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAz7Pf1TE+Q4wN1QtmHFW7J2c1Lhi8L7za1NetS674WeOGteyIDPAk99NNoDiSb7W+CUnT3fHkMwlo+kAgv58L0pzu+sdPVhJ6/wdgBVsmIWsU95XpFV5at7tJMgeY0zUwYcPefgj5R/81b5tLOwtGd0KLTMpfNPkcBbH7R9rRgGYlwCG0htpQEXAXKPmQOPLl0YY+op9L2jbkC0Zm617jUFWjxFqviWD11G0KOQaE8xaxqfvnvf7tJDyvAqMLNHLVAt7+pLGvW81CJZDT+UEckijHtXkL765lPd+4Azip8r0VLnvHSqROiyAgnqD6avg2ePOcVvBayJzbHb+9CewvAQIDAQAB"
+
+; DMARC：目前 p=none（只观察不拦截），保留原样；稳定后可考虑升到 quarantine
+_dmarc  600  IN  TXT    "v=DMARC1; p=none; rua=mailto:postmaster@ouluchem.com"
+
+; ---------- 邮箱客户端自动配置用的便捷子域（阿里云企业邮自带） ----------
+; 必须保持"仅 DNS（灰色云朵）"，开代理邮件客户端会连不上
+mail    600  IN  CNAME  qiye.aliyun.com.
+smtp    600  IN  CNAME  smtp.qiye.aliyun.com.
+imap    600  IN  CNAME  imap.qiye.aliyun.com.
+pop3    600  IN  CNAME  pop.qiye.aliyun.com.
+
+; ============================================================
+; Cloudflare 侧已完成的配套配置（Zone 级，不在 zone 文件里）
+;
+; 1) Redirect Rule  root-to-www            （已启用，1/10 额度）
+;    https://ouluchem.com/*  →  https://www.ouluchem.com/${1}
+;    状态码 301，勾选保留查询串。
+;    根域已 Proxied，因此该规则具备生效前提。
+;
+; 2) Always Use HTTPS                       （已开启）
+;    http → https 全站强制跳转。
+;    源站是 Workers 静态资源，不存在 origin 侧重复跳转，
+;    因此不会触发 ERR_TOO_MANY_REDIRECTS。
+;
+; 3) 自定义域 2 个：www.ouluchem.com、ouluchem.com
+;    均为 Production，绑定 Worker ouluchem-site。
+;
+; 4) DNSSEC：已确认为关闭状态（无 DS 记录），切换 NS 前后都无需处理。
+; ============================================================
