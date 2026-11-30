@@ -1,0 +1,8 @@
+# Cloudflare Workers — static assets
+# 只有 dist/ 会被上传，dist/ 里只有站点文件。
+name = "ouluchem-site"
+compatibility_date = "2026-11-30"
+
+[assets]
+directory = "./dist"
+not_found_handling = "404-page"
