@@ -1,3 +1,9 @@
 .DS_Store
 Thumbs.db
 node_modules/
+
+# 部署产物由 deploy.sh 组装，不入库
+dist/
+
+# wrangler 本地缓存与临时状态
+.wrangler/
