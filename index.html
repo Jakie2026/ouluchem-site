@@ -10,6 +10,14 @@
 <meta name="robots" content="index,follow">
 <meta name="theme-color" content="#0d2b3e">
 
+<!-- GSC verification: paste the meta tag Google Search Console provides here, e.g.
+<meta name="google-site-verification" content="VERIFICATION_TOKEN"> -->
+
+<!-- GA4: replace G-XXXXXXXX with your Measurement ID and uncomment
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXX"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-XXXXXXXX');</script>
+-->
+
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Oulu Chem">
 <meta property="og:title" content="Oulu Chem — Chemical Intermediates &amp; Agrochemical Raw Materials">
@@ -609,12 +617,12 @@ footer .legal{
           <textarea id="message" name="message" required placeholder="Quantity, target price, packing, certificates required, delivery window."></textarea>
         </div>
 
-        <input class="hp" type="text" name="_hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <input class="hp" type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true">
 
-        <button class="btn" type="submit">Send enquiry</button>
+        <button class="btn" type="submit" id="submitBtn">Send enquiry</button>
+        <p id="formResult" class="form-note" role="status" aria-live="polite"></p>
         <p class="form-note">
-          This form opens your email client with the enquiry pre-filled, so nothing is lost if the
-          site has no server-side handler. You can also write to
+          You can also write to
           <a href="mailto:sales@ouluchem.com">sales@ouluchem.com</a> or message us on
           <a href="https://wa.me/8615962985405" target="_blank" rel="noopener">WhatsApp</a> — please include the
           grade, quantity and destination port.
@@ -750,47 +758,101 @@ footer .legal{
     });
   }
 
-  /* ---------- enquiry form (mailto fallback) ---------- */
+  /* ---------- enquiry form (Web3Forms, mailto fallback) ---------- */
+  // Web3Forms access key — fill before enabling server-side delivery.
+  // While empty, the form falls back to opening the visitor's email client.
+  var FORM_ACCESS_KEY = '';
+
   var form = document.getElementById('inquiry');
   if (form) {
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
+    var resultBox = document.getElementById('formResult');
+    var submitBtn = document.getElementById('submitBtn');
 
-      // honeypot
-      if (form._hp && form._hp.value) { return; }
+    function showResult(text, ok) {
+      if (!resultBox) return;
+      resultBox.textContent = text;
+      resultBox.style.color = ok ? 'var(--accent-dark)' : '#b3402f';
+    }
 
-      var name = form.name.value.trim();
-      var email = form.email.value.trim();
-      var message = form.message.value.trim();
-
-      if (!name || !email || !message) {
-        alert('Please fill in your name, email and requirements.');
-        return;
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        alert('Please check the email address.');
-        return;
-      }
-
+    function fallbackMailto() {
       var lines = [
-        'Name: ' + name,
+        'Name: ' + form.name.value.trim(),
         'Company: ' + (form.company.value.trim() || '-'),
-        'Email: ' + email,
+        'Email: ' + form.email.value.trim(),
         'Phone / WhatsApp: ' + (form.phone.value.trim() || '-'),
         'Website: ' + (form.website.value.trim() || '-'),
         'Country / port: ' + (form.country.value.trim() || '-'),
         'Product & grade: ' + (form.product.value.trim() || '-'),
         '',
         'Requirements:',
-        message
+        form.message.value.trim()
       ];
-
       var subject = 'Website enquiry - ' + (form.product.value.trim() || 'General');
       var href = 'mailto:sales@ouluchem.com'
         + '?subject=' + encodeURIComponent(subject)
         + '&body=' + encodeURIComponent(lines.join('\n'));
-
       window.location.href = href;
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+
+      // honeypot
+      if (form.botcheck && form.botcheck.checked) { return; }
+
+      var name = form.name.value.trim();
+      var email = form.email.value.trim();
+      var message = form.message.value.trim();
+
+      if (!name || !email || !message) {
+        showResult('Please fill in your name, email and requirements.', false);
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showResult('Please check the email address.', false);
+        return;
+      }
+
+      var subject = 'Website enquiry - ' + (form.product.value.trim() || 'General');
+
+      // No access key yet: fall back to mailto.
+      if (!FORM_ACCESS_KEY) { fallbackMailto(); return; }
+
+      if (submitBtn) { submitBtn.disabled = true; }
+      var payload = {
+        access_key: FORM_ACCESS_KEY,
+        name: name,
+        company: form.company.value.trim(),
+        email: email,
+        phone: form.phone.value.trim(),
+        website: form.website.value.trim(),
+        country: form.country.value.trim(),
+        product: form.product.value.trim(),
+        subject: subject,
+        message: message,
+        botcheck: ''
+      };
+
+      fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data && data.success) {
+            showResult('Thank you — your enquiry has been sent. We will reply within one business day.', true);
+            form.reset();
+          } else {
+            showResult('Sorry, the submission could not be sent. Please email us or use WhatsApp.', false);
+            fallbackMailto();
+          }
+        })
+        .catch(function () {
+          showResult('Network error. Please email us directly or use WhatsApp.', false);
+          fallbackMailto();
+        })
+        .finally(function () { if (submitBtn) { submitBtn.disabled = false; } });
     });
   }
 })();
