@@ -3,7 +3,7 @@
 # 不部署、不需要凭证，Cloudflare / GitHub Actions 的 build 步骤都调用它。
 set -euo pipefail
 
-SRC=(index.html 404.html robots.txt sitemap.xml)
+SRC=(index.html 404.html privacy.html robots.txt sitemap.xml)
 rm -rf dist && mkdir -p dist
 
 for f in "${SRC[@]}"; do
