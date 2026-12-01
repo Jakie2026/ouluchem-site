@@ -1,15 +1,15 @@
 # Cloudflare 迁移 · DNS 切换核对清单
 
 > 配套文件：`dns/ouluchem.com.zone`（记录现状快照）
-> 更新时间：2026-11-30
-> 当前 NS：仍是 `dns11.hichina.com` / `dns12.hichina.com`（阿里云）
-> Cloudflare 给出的目标 NS：`coraline.ns.cloudflare.com` / `mario.ns.cloudflare.com`
+> 更新时间：2026-12-01
+> 当前 NS：`coraline.ns.cloudflare.com` / `mario.ns.cloudflare.com`（已切换，注册局已生效）
+> 原 NS（已停用，回滚时用）：`dns11.hichina.com` / `dns12.hichina.com`（阿里云）
 
 ---
 
 ## 零、现在的真实状态（先看这段）
 
-**Cloudflare 侧已经全部配好了，只剩你改 NS 这一个动作。**
+**迁移已全部完成：DNS 已切到 Cloudflare，Zone `active`，HTTPS 正常，站点内容与原件逐字节一致。**
 
 已完成并有实测证据：
 
@@ -24,7 +24,7 @@
 | DNS 记录 | 12 条，MX / SPF / DKIM / DMARC / mail·smtp·imap·pop3 全部完好且仅 DNS |
 | DNSSEC | 已确认关闭，无需处理 |
 
-未完成：**NS 切换**。Zone 状态仍是 `pending`，所以以上配置对公网尚未生效——现在访问 `www.ouluchem.com` 仍然落在 GitHub Pages 上。
+**已完成**：NS 切换已于 2026-12-01 执行完毕。Zone 状态 `active`，Universal SSL 已签发，公网已实测落在 Cloudflare。
 
 ---
 
