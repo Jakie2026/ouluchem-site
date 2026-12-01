@@ -206,6 +206,17 @@ section.alt{background:var(--sand)}
 .about-meta div{border-left:3px solid var(--accent);padding-left:14px}
 .about-meta b{display:block;font-family:Georgia,serif;font-size:16px;color:var(--ink)}
 .about-meta span{font-size:13px;color:var(--grey)}
+.about-reg{margin:26px 0 0;font-size:12.5px;color:var(--grey);letter-spacing:.01em}
+
+/* ---------- FAQ ---------- */
+.faq{max-width:820px}
+.faq details{border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 22px;margin-bottom:12px}
+.faq details+details{margin-top:12px}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;font-weight:600;font-size:15.5px;color:var(--ink)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:22px;font-weight:400;color:var(--accent-dark);flex:none;line-height:1}
+.faq details[open] summary::after{content:"–"}
+.faq details p{margin:0;padding:0 0 18px;font-size:14.5px;color:var(--grey);max-width:68ch}
 
 /* ---------- contact ---------- */
 .contact-grid{display:grid;grid-template-columns:.85fr 1.15fr;gap:46px;align-items:start}
@@ -297,6 +308,7 @@ footer .legal{
       <a href="#products">Products</a>
       <a href="#quality">Quality &amp; Docs</a>
       <a href="#about">About</a>
+      <a href="#faq">FAQ</a>
       <a href="#contact">Contact</a>
       <a class="btn" href="#contact">Request a Quote</a>
     </nav>
@@ -309,6 +321,7 @@ footer .legal{
     <a href="#products">Products</a>
     <a href="#quality">Quality &amp; Docs</a>
     <a href="#about">About</a>
+    <a href="#faq">FAQ</a>
     <a href="#contact">Contact</a>
     <a class="btn" href="#contact">Request a Quote</a>
   </div>
@@ -499,11 +512,12 @@ footer .legal{
     </div>
     <div class="about-copy">
       <p>
-        Oulu Chem is a trading company based in Nantong, Jiangsu — a city on the north bank of
-        the Yangtze with direct access to both the Nantong and Shanghai port complexes. We sit
-        between overseas buyers and Chinese producers, and our job is to remove the parts of
-        that relationship that are risky: unverified factories, inconsistent quality between lots,
-        and documentation that arrives after the vessel has sailed.
+        Oulu Chem is a registered export trading company based in Nantong, Jiangsu, China —
+        established in 2008, on the north bank of the Yangtze with direct access to both the
+        Nantong and Shanghai port complexes. We sit between overseas buyers and Chinese producers,
+        and our job is to remove the parts of that relationship that are risky: unverified
+        factories, inconsistent quality between lots, and documentation that arrives after the
+        vessel has sailed.
       </p>
       <p>
         We supply chemical intermediates and agrochemical raw materials with full lot-level
@@ -518,9 +532,49 @@ footer .legal{
     </div>
 
     <div class="about-meta">
-      <div><b>Nantong, Jiangsu</b><span>Yangtze delta, north bank</span></div>
+      <div><b>Est. 2008 · Nantong</b><span>Registered trading company, Jiangsu, China</span></div>
       <div><b>Chemicals focus</b><span>Intermediates &amp; agrochemical raw materials</span></div>
       <div><b>Direct contact</b><span>One person per order, no call centre</span></div>
+    </div>
+
+    <p class="about-reg">
+      Registered in Nantong, Jiangsu, China · Unified social credit code 91320602683512119Q
+    </p>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="faq" class="section-anchor">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">FAQ</p>
+      <h2>Frequently asked questions</h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>What do you need to send a quotation?</summary>
+        <p>Send the product name or CAS number, the required grade or assay, your quantity and the destination port. We come back with price, packing, lead time and the COA for the grade we would ship.</p>
+      </details>
+      <details>
+        <summary>Can you send a sample before the order?</summary>
+        <p>A pre-shipment sample can be couriered to your own laboratory for testing, on request.</p>
+      </details>
+      <details>
+        <summary>What is the typical lead time?</summary>
+        <p>For stocked grades, 7–15 days from payment confirmation. Made-to-order material is quoted case by case.</p>
+      </details>
+      <details>
+        <summary>Do you arrange third-party inspection?</summary>
+        <p>Yes. SGS, BV or Intertek pre-shipment inspection can be arranged at the factory before loading, on request.</p>
+      </details>
+      <details>
+        <summary>Which languages do you work in?</summary>
+        <p>English and Chinese. SDS can be supplied in Spanish, French or Arabic on request, for your downstream customers.</p>
+      </details>
+      <details>
+        <summary>Can you source products not listed on this page?</summary>
+        <p>Yes. We screen qualified Chinese producers, audit them and manage the shipment — including supplier sampling, pre-shipment inspection and consolidated loading.</p>
+      </details>
     </div>
   </div>
 </section>
@@ -647,6 +701,7 @@ footer .legal{
           <div><a href="#products">Products</a></div>
           <div><a href="#quality">Quality &amp; Docs</a></div>
           <div><a href="#about">About</a></div>
+          <div><a href="#faq">FAQ</a></div>
           <div><a href="#contact">Contact</a></div>
         </div>
         <div>
@@ -865,6 +920,12 @@ footer .legal{
       "name": "Oulu Chem",
       "url": "https://www.ouluchem.com/",
       "email": "sales@ouluchem.com",
+      "foundingDate": "2008-12-11",
+      "identifier": {
+        "@type": "PropertyValue",
+        "propertyID": "UnifiedSocialCreditCode",
+        "value": "91320602683512119Q"
+      },
       "address": {
         "@type": "PostalAddress",
         "streetAddress": "Room 406, No. 87 Gongnong Road (Fu), Chongchuan District",
