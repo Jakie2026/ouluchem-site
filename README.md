@@ -1,8 +1,8 @@
 # ouluchem.com — 站点源码与发布手册
 
 **当前托管：Cloudflare Workers（`ouluchem-site`），GitHub Pages 作为回滚保留。**
-**唯一剩余动作：把阿里云的 NS 改成 Cloudflare。** 详见 `dns/DNS-切换清单.md`。
-最后核验：2026-11-30
+**迁移已完成并验收，NS 已切换，Zone 已 `active`。** 详见 `dns/DNS-切换清单.md`。
+最后核验：2026-12-01
 
 ---
 
@@ -33,12 +33,13 @@ npx wrangler deploy    # 或者是上传到任何静态托管
 | 自定义域 | `www.ouluchem.com` + `ouluchem.com`，均为 Worker / Proxied |
 | 根域跳转 | Cloudflare Redirect Rule `root-to-www`：`ouluchem.com/*` → 301 → `www.ouluchem.com/${1}` |
 | 强制 HTTPS | Always Use HTTPS 已开启 |
-| DNS | 已在 Cloudflare Zone 建好 12 条；**NS 仍指向阿里云（`dns11/dns12.hichina.com`），Zone 状态 pending** |
+| DNS | 12 条已在 Cloudflare Zone 建好；**NS 已切换为 `coraline.ns.cloudflare.com` / `mario.ns.cloudflare.com`，Zone 状态 `active`** |
 | 邮件 | 阿里企业邮，MX / SPF / DKIM / DMARC / mail / smtp / imap / pop3 共 8 条，DNS only 原样保留 |
 | 回滚 | GitHub Pages 仍开启，`CNAME` 文件仍指向 `www.ouluchem.com` |
 
-> **Zone pending 的含义**：Cloudflare 侧的配置已全部就绪，但因为域名的 NS 还在阿里云，
-> 公网解析目前仍走 GitHub Pages。改完 NS 后，上面的自定义域、301、强制 HTTPS 才真正对外生效。
+> **迁移已完成并验收**：2026-12-01 全链路实测通过——`www.ouluchem.com` 返回 `200` 且 `server: cloudflare`，
+> Universal SSL（Let's Encrypt）已签发，根域 301 跳 www，http→https 生效，
+> 页面内容与迁移前逐字节一致，邮件四条验证记录均随迁。
 
 ## 目录结构
 
@@ -84,7 +85,7 @@ https://ouluchem.com/                -> 301 -> https://www.ouluchem.com
 http://www.ouluchem.com/             -> 301 -> https://
 ```
 
-NS 切换后，第 1 条的响应头里 `server` 应不再是 `GitHub.com`，其余行为必须一致。
+以上六项已于 2026-12-01 全部实测通过，第 1 条响应头为 `server: cloudflare`。
 
 ## 回滚（三档，从轻到重）
 
