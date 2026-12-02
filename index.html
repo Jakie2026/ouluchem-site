@@ -814,6 +814,13 @@ footer .legal{
 
   var form = document.getElementById('inquiry');
   if (form) {
+    // Prefill the central enquiry form when a buyer arrives from a product page.
+    var productField = form.querySelector('[name="product"]');
+    var requestedProduct = new URLSearchParams(window.location.search).get('product');
+    if (productField && requestedProduct) {
+      productField.value = requestedProduct.slice(0, 180);
+    }
+
     var resultBox = document.getElementById('formResult');
     var submitBtn = document.getElementById('submitBtn');
 
@@ -891,7 +898,7 @@ footer .legal{
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (data && data.success) {
-            showResult('Thank you — your enquiry has been sent. We will review your request and follow up.', true);
+            showResult('Thank you — your enquiry has been submitted. We will review your request and follow up.', true);
             form.reset();
           } else {
             showResult('Sorry, the submission could not be sent. Please email us or use WhatsApp.', false);
