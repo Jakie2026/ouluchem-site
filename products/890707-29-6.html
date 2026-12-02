@@ -15,6 +15,26 @@ header{border-bottom:1px solid var(--line);background:#fff}nav{height:72px;displ
 section{padding:54px 0}.grid{display:grid;grid-template-columns:1.1fr .9fr;gap:28px}.panel{border:1px solid var(--line);border-radius:14px;padding:26px;background:#fff}.panel.soft{background:var(--sand)}h2{font: bold 26px/1.25 Georgia,serif;margin:0 0 18px}h3{margin:0 0 12px;font-size:18px}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid var(--line);padding:10px 4px;vertical-align:top}th{width:42%;color:var(--grey);font-weight:600}ul{padding-left:20px;margin:0}li{margin:8px 0}.steps{counter-reset:step}.steps li{list-style:none;position:relative;padding-left:38px;margin:18px 0}.steps li:before{counter-increment:step;content:counter(step);position:absolute;left:0;top:0;border-radius:50%;background:var(--soft);color:#12806f;width:26px;height:26px;text-align:center;font-weight:bold}
 .cta{background:var(--ink);color:white;padding:32px;border-radius:14px}.cta p{color:#c3d6e2}.btn{display:inline-block;background:var(--accent);color:#08251f;padding:12px 20px;border-radius:8px;font-weight:bold;margin-top:10px}.note{font-size:13px;color:var(--grey)}footer{border-top:1px solid var(--line);padding:26px 0;color:var(--grey);font-size:13px}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.hero{padding:45px 0}section{padding:38px 0}.panel{padding:20px}}
+
+/* Responsive hardening: prevent long chemical names and table values from forcing horizontal scroll */
+img,table{max-width:100%}
+.wrap,.grid,.panel,.cta{min-width:0}
+table{table-layout:fixed;overflow-wrap:anywhere}
+th,td{overflow-wrap:anywhere;word-break:break-word}
+.btn{max-width:100%;white-space:normal;text-align:center}
+@media(max-width:760px){
+  .wrap{padding-left:18px;padding-right:18px}
+  .grid{grid-template-columns:minmax(0,1fr);gap:18px}
+  .panel,.cta{min-width:0}
+  table{font-size:14px}
+  th{width:36%}
+  th,td{padding:9px 5px}
+  .hero h1{overflow-wrap:anywhere}
+}
+@media(min-width:761px){
+  .wrap{width:100%}
+}
+
 </style>
 </head>
 <body>
