@@ -29,6 +29,50 @@ a{color:var(--accent-dark)}
 .foot{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);color:var(--grey);font-size:13px}
 .back{display:inline-block;margin-top:24px}
 </style>
+<!-- Google Analytics 4: loads only after analytics consent -->
+<script>
+(function(){
+  var ID='G-JR0NFE5S67';
+  var KEY='oulu_analytics_consent';
+  window.dataLayer=window.dataLayer||[];
+  window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};
+  window.gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+  function loadAnalytics(){
+    if(window.__ouluGaLoaded)return;
+    window.__ouluGaLoaded=true;
+    window.gtag('consent','update',{analytics_storage:'granted'});
+    window.gtag('js',new Date());
+    window.gtag('config',ID);
+    var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+ID;
+    document.head.appendChild(s);
+  }
+  window.ouluTrack=function(name,params){
+    try{if(localStorage.getItem(KEY)==='accepted'&&window.__ouluGaLoaded){window.gtag('event',name,params||{});}}catch(e){}
+  };
+  window.ouluAcceptAnalytics=function(){
+    try{localStorage.setItem(KEY,'accepted');}catch(e){}
+    loadAnalytics();
+    var p=products[window.location.pathname];
+    if(p)window.gtag('event','view_item',{items:[{item_id:p.cas,item_name:p.item_name}]});
+    var b=document.getElementById('oulu-cookie-consent');if(b)b.hidden=true;
+  };
+  window.ouluRejectAnalytics=function(){try{localStorage.setItem(KEY,'rejected');}catch(e){}var b=document.getElementById('oulu-cookie-consent');if(b)b.hidden=true;};
+  try{if(localStorage.getItem(KEY)==='accepted')loadAnalytics();}catch(e){}
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a[href]');
+    if(a){var href=a.getAttribute('href')||'';
+      if(/^mailto:/i.test(href))window.ouluTrack('email_click',{link_url:'mailto:sales@ouluchem.com'});
+      else if(/^https:\/\/wa\.me\//i.test(href))window.ouluTrack('whatsapp_click');
+    }
+  });
+  var products={
+    '/products/890707-29-6.html':{cas:'890707-29-6',item_name:'2-Amino-5-cyano-N,3-dimethylbenzamide'},
+    '/products/890707-28-5.html':{cas:'890707-28-5',item_name:'2-Amino-5-chloro-N,3-dimethylbenzamide'},
+    '/products/122431-37-2.html':{cas:'122431-37-2',item_name:'1-Methyl-3-(trifluoromethyl)-1H-pyrazol-5-ol'}
+  };
+  if(products[window.location.pathname])window.ouluTrack('view_item',{items:[{item_id:products[window.location.pathname].cas,item_name:products[window.location.pathname].item_name}]});
+})();
+</script>
 </head>
 <body>
 <header>
@@ -79,7 +123,7 @@ a{color:var(--accent-dark)}
 
     <h2>4. Cookies and tracking</h2>
     <p>
-      This site does not intentionally load Google Analytics or advertising trackers. Cloudflare and other infrastructure providers may use essential cookies or technical signals for security, performance and service delivery. The behaviour of those services is governed in part by the providers’ own documentation and settings.
+      With your permission, this site loads Google Analytics 4 (Google LLC) to measure aggregate visits, traffic sources and product-page interactions. Analytics storage remains disabled unless you select “Accept analytics” in the preference notice. If you reject analytics, the Google Analytics script is not loaded. You can change your choice by clearing this site's local storage and revisiting the site. We do not use Google Analytics for advertising or send enquiry-form contents, names, email addresses, phone numbers or message text as analytics parameters. Cloudflare may process technical data for hosting, security and performance.
     </p>
 
     <h2>5. Data retention</h2>
@@ -113,5 +157,14 @@ a{color:var(--accent-dark)}
   if (yr) { yr.textContent = new Date().getFullYear(); }
 })();
 </script>
+<div id="oulu-cookie-consent" role="dialog" aria-label="Analytics preference" style="position:fixed;z-index:9999;left:16px;right:16px;bottom:16px;max-width:760px;margin:auto;padding:16px 18px;background:#fff;border:1px solid #dfe7ea;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.18);font:14px/1.5 Arial,sans-serif;color:#173d55">
+  <strong style="display:block;margin-bottom:5px;color:#0d2b3e">Help us improve Oulu Chem</strong>
+  <span>With your permission, we use Google Analytics to understand aggregate website visits and product-page interest. Analytics is optional and is not used for advertising.</span>
+  <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px">
+    <button type="button" onclick="ouluAcceptAnalytics()" style="padding:9px 14px;border:1px solid #12806f;border-radius:7px;background:#12806f;color:#fff;font-weight:600;cursor:pointer">Accept analytics</button>
+    <button type="button" onclick="ouluRejectAnalytics()" style="padding:9px 14px;border:1px solid #dfe7ea;border-radius:7px;background:#fff;color:#173d55;font-weight:600;cursor:pointer">Reject</button>
+    <a href="/privacy.html" style="align-self:center;color:#12806f">Privacy policy</a>
+  </div>
+</div>
 </body>
 </html>

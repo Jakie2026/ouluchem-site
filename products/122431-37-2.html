@@ -36,6 +36,50 @@ th,td{overflow-wrap:anywhere;word-break:break-word}
 }
 
 </style>
+<!-- Google Analytics 4: loads only after analytics consent -->
+<script>
+(function(){
+  var ID='G-JR0NFE5S67';
+  var KEY='oulu_analytics_consent';
+  window.dataLayer=window.dataLayer||[];
+  window.gtag=window.gtag||function(){window.dataLayer.push(arguments);};
+  window.gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+  function loadAnalytics(){
+    if(window.__ouluGaLoaded)return;
+    window.__ouluGaLoaded=true;
+    window.gtag('consent','update',{analytics_storage:'granted'});
+    window.gtag('js',new Date());
+    window.gtag('config',ID);
+    var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+ID;
+    document.head.appendChild(s);
+  }
+  window.ouluTrack=function(name,params){
+    try{if(localStorage.getItem(KEY)==='accepted'&&window.__ouluGaLoaded){window.gtag('event',name,params||{});}}catch(e){}
+  };
+  window.ouluAcceptAnalytics=function(){
+    try{localStorage.setItem(KEY,'accepted');}catch(e){}
+    loadAnalytics();
+    var p=products[window.location.pathname];
+    if(p)window.gtag('event','view_item',{items:[{item_id:p.cas,item_name:p.item_name}]});
+    var b=document.getElementById('oulu-cookie-consent');if(b)b.hidden=true;
+  };
+  window.ouluRejectAnalytics=function(){try{localStorage.setItem(KEY,'rejected');}catch(e){}var b=document.getElementById('oulu-cookie-consent');if(b)b.hidden=true;};
+  try{if(localStorage.getItem(KEY)==='accepted')loadAnalytics();}catch(e){}
+  document.addEventListener('click',function(e){
+    var a=e.target.closest&&e.target.closest('a[href]');
+    if(a){var href=a.getAttribute('href')||'';
+      if(/^mailto:/i.test(href))window.ouluTrack('email_click',{link_url:'mailto:sales@ouluchem.com'});
+      else if(/^https:\/\/wa\.me\//i.test(href))window.ouluTrack('whatsapp_click');
+    }
+  });
+  var products={
+    '/products/890707-29-6.html':{cas:'890707-29-6',item_name:'2-Amino-5-cyano-N,3-dimethylbenzamide'},
+    '/products/890707-28-5.html':{cas:'890707-28-5',item_name:'2-Amino-5-chloro-N,3-dimethylbenzamide'},
+    '/products/122431-37-2.html':{cas:'122431-37-2',item_name:'1-Methyl-3-(trifluoromethyl)-1H-pyrazol-5-ol'}
+  };
+  if(products[window.location.pathname])window.ouluTrack('view_item',{items:[{item_id:products[window.location.pathname].cas,item_name:products[window.location.pathname].item_name}]});
+})();
+</script>
 </head>
 <body>
 <header><div class="wrap"><nav><a class="brand" href="/">Oulu Chem</a><a class="back" href="/#products">← All products</a></nav></div></header>
@@ -50,4 +94,13 @@ th,td{overflow-wrap:anywhere;word-break:break-word}
 <section><div class="wrap grid"><div><h2>How a sourcing enquiry is handled</h2><ol class="steps"><li><b>Share your requirements.</b><br>Quantity, target specification, destination and timeline.</li><li><b>Clarify the product and supply scope.</b><br>We check what can be substantiated and identify information gaps.</li><li><b>Confirm before proceeding.</b><br>Source, documents, quotation and transaction terms are subject to confirmation.</li><li><b>Coordinate communication.</b><br>Next steps are discussed only after the relevant details are aligned.</li></ol></div><div class="cta"><h2>Request sourcing information</h2><p>Send the product, quantity, destination and specification you need. We will assess the enquiry and respond where we can substantiate a sourcing route.</p><a class="btn" href="/?product=1-Methyl-3-(trifluoromethyl)-1H-pyrazol-5-ol%20(CAS%20122431-37-2)#contact">Send sourcing enquiry</a></div></div></section>
 <section><div class="wrap"><p class="note">Oulu Chem does not represent that stock, capacity, certificates or regulatory status are available unless confirmed for the specific enquiry. Product suitability and import requirements must be assessed by the buyer in the destination market.</p></div></section>
 </main><footer><div class="wrap">© Oulu Chem · <a href="/privacy.html">Privacy policy</a> · <a href="mailto:sales@ouluchem.com">sales@ouluchem.com</a></div></footer>
+<div id="oulu-cookie-consent" role="dialog" aria-label="Analytics preference" style="position:fixed;z-index:9999;left:16px;right:16px;bottom:16px;max-width:760px;margin:auto;padding:16px 18px;background:#fff;border:1px solid #dfe7ea;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.18);font:14px/1.5 Arial,sans-serif;color:#173d55">
+  <strong style="display:block;margin-bottom:5px;color:#0d2b3e">Help us improve Oulu Chem</strong>
+  <span>With your permission, we use Google Analytics to understand aggregate website visits and product-page interest. Analytics is optional and is not used for advertising.</span>
+  <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px">
+    <button type="button" onclick="ouluAcceptAnalytics()" style="padding:9px 14px;border:1px solid #12806f;border-radius:7px;background:#12806f;color:#fff;font-weight:600;cursor:pointer">Accept analytics</button>
+    <button type="button" onclick="ouluRejectAnalytics()" style="padding:9px 14px;border:1px solid #dfe7ea;border-radius:7px;background:#fff;color:#173d55;font-weight:600;cursor:pointer">Reject</button>
+    <a href="/privacy.html" style="align-self:center;color:#12806f">Privacy policy</a>
+  </div>
+</div>
 </body></html>
