@@ -36,7 +36,7 @@
     try{localStorage.setItem(KEY,'accepted');}catch(e){}
     loadAnalytics();
     var p=products[window.location.pathname];
-    if(p)window.gtag('event','view_item',{items:[{item_id:p.cas,item_name:p.item_name}]});
+    if(p)window.gtag('event','view_item',{product_cas:p.cas,items:[{item_id:p.cas,item_name:p.item_name}]});
     var b=document.getElementById('oulu-cookie-consent');if(b)b.hidden=true;
   };
   window.ouluRejectAnalytics=function(){try{localStorage.setItem(KEY,'rejected');}catch(e){}var b=document.getElementById('oulu-cookie-consent');if(b)b.hidden=true;};
@@ -53,7 +53,7 @@
     '/products/890707-28-5.html':{cas:'890707-28-5',item_name:'2-Amino-5-chloro-N,3-dimethylbenzamide'},
     '/products/122431-37-2.html':{cas:'122431-37-2',item_name:'1-Methyl-3-(trifluoromethyl)-1H-pyrazol-5-ol'}
   };
-  if(products[window.location.pathname])window.ouluTrack('view_item',{items:[{item_id:products[window.location.pathname].cas,item_name:products[window.location.pathname].item_name}]});
+  if(products[window.location.pathname])window.ouluTrack('view_item',{product_cas:products[window.location.pathname].cas,items:[{item_id:products[window.location.pathname].cas,item_name:products[window.location.pathname].item_name}]});
 })();
 </script>
 
