@@ -29,6 +29,69 @@ a{color:var(--accent-dark)}
 .foot{margin-top:40px;padding-top:20px;border-top:1px solid var(--line);color:var(--grey);font-size:13px}
 .back{display:inline-block;margin-top:24px}
 </style>
+<!-- Google Analytics 4: loaded only after an explicit analytics choice -->
+<script>
+(function () {
+  var ID = 'G-JR0NFE5S67';
+  var KEY = 'oulu_analytics_consent';
+  var products = {
+    '/products/890707-29-6.html': { cas: '890707-29-6', item_name: '2-Amino-5-cyano-N,3-dimethylbenzamide' },
+    '/products/890707-28-5.html': { cas: '890707-28-5', item_name: '2-Amino-5-chloro-N,3-dimethylbenzamide' },
+    '/products/122431-37-2.html': { cas: '122431-37-2', item_name: '1-Methyl-3-(trifluoromethyl)-1H-pyrazol-5-ol' }
+  };
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+  window.gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+  function choice() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function loadAnalytics() {
+    if (window.__ouluGaLoaded) return;
+    window.__ouluGaLoaded = true;
+    window.gtag('consent', 'update', { analytics_storage: 'granted' });
+    window.gtag('js', new Date());
+    window.gtag('config', ID);
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
+    document.head.appendChild(script);
+  }
+  function trackProductView() {
+    var product = products[window.location.pathname];
+    if (product) window.ouluTrack('view_item', { product_cas: product.cas, items: [{ item_id: product.cas, item_name: product.item_name }] });
+  }
+  window.ouluTrack = function (name, params) {
+    if (choice() === 'accepted' && window.__ouluGaLoaded) window.gtag('event', name, params || {});
+  };
+  window.ouluAcceptAnalytics = function () {
+    try { localStorage.setItem(KEY, 'accepted'); } catch (e) {}
+    loadAnalytics();
+    trackProductView();
+    var banner = document.getElementById('oulu-cookie-consent');
+    if (banner) banner.hidden = true;
+  };
+  window.ouluRejectAnalytics = function () {
+    try { localStorage.setItem(KEY, 'rejected'); } catch (e) {}
+    if (window.__ouluGaLoaded) window.gtag('consent', 'update', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    var banner = document.getElementById('oulu-cookie-consent');
+    if (banner) banner.hidden = true;
+  };
+  window.ouluOpenAnalyticsSettings = function () {
+    var banner = document.getElementById('oulu-cookie-consent');
+    if (banner) banner.hidden = false;
+  };
+  if (choice() === 'accepted') { loadAnalytics(); trackProductView(); }
+  document.addEventListener('DOMContentLoaded', function () {
+    var banner = document.getElementById('oulu-cookie-consent');
+    if (banner) banner.hidden = !!choice();
+  });
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest && event.target.closest('a[href]');
+    if (!link) return;
+    var href = link.getAttribute('href') || '';
+    if (/^mailto:/i.test(href)) window.ouluTrack('email_click', { link_url: href });
+    else if (/^https:\/\/(?:wa\.me|api\.whatsapp\.com)\//i.test(href)) window.ouluTrack('whatsapp_click');
+  });
+})();
+</script>
 </head>
 <body>
 <header>
@@ -43,11 +106,10 @@ a{color:var(--accent-dark)}
 <main>
   <div class="wrap">
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: 1 December 2026</p>
+    <p class="updated">Last updated: 16 December 2026</p>
 
     <p>
-      Oulu Chem operates <strong>ouluchem.com</strong>, a B2B enquiry website for chemical and
-      agrochemical intermediate sourcing. This policy explains what information we collect through
+      Oulu Chem operates <strong>ouluchem.com</strong>, a B2B website for chemical sourcing and trade coordination. This policy explains what information we collect through
       this site, why we collect it, and how it is handled.
     </p>
 
@@ -60,8 +122,8 @@ a{color:var(--accent-dark)}
       <li>The product, grade, quantity and other requirements in your message</li>
     </ul>
     <p>
-      Our hosting provider (Cloudflare) may also record anonymous technical log data such as IP
-      address, browser type and access time, for security and performance purposes.
+      Our hosting provider (Cloudflare) may also record technical log data, which can include an IP
+      address, browser type and access time, for security, service operation and performance purposes.
     </p>
 
     <h2>2. How we use it</h2>
@@ -79,7 +141,7 @@ a{color:var(--accent-dark)}
 
     <h2>4. Cookies and tracking</h2>
     <p>
-      This site does not intentionally load Google Analytics or advertising trackers. Cloudflare and other infrastructure providers may use essential cookies or technical signals for security, performance and service delivery. The behaviour of those services is governed in part by the providers’ own documentation and settings.
+      With your permission, this site loads Google Analytics 4 (Google LLC) to measure aggregate visits, traffic sources and product-page interactions. The Google Analytics script is not loaded unless you select “Accept analytics”. If you reject analytics, it remains disabled. Your choice is stored in this browser's local storage under an Oulu Chem preference key. You can change your choice at any time using the “Cookie settings” link in the site footer. Analytics events may include page views, product CAS references, email or WhatsApp link clicks, and successful website enquiry submissions. We do not intentionally send enquiry form contents, names, email addresses, phone numbers or message text as analytics event parameters. Google may process technical and usage data under its own privacy terms. We do not use Google Analytics for advertising. Cloudflare may separately process technical data for hosting, security and performance.
     </p>
 
     <h2>5. Data retention</h2>
@@ -102,7 +164,7 @@ a{color:var(--accent-dark)}
 
     <div class="foot">
       &copy; <span id="yr">2026</span> Oulu Chem, Nantong, China. ·
-      <a href="/">Back to homepage</a>
+      <a href="/">Back to homepage</a> · <a href="#" onclick="ouluOpenAnalyticsSettings();return false;">Cookie settings</a>
     </div>
   </div>
 </main>
@@ -113,5 +175,14 @@ a{color:var(--accent-dark)}
   if (yr) { yr.textContent = new Date().getFullYear(); }
 })();
 </script>
+<div id="oulu-cookie-consent" role="dialog" aria-label="Analytics preference" hidden style="position:fixed;z-index:9999;left:16px;right:16px;bottom:16px;max-width:760px;margin:auto;padding:16px 18px;background:#fff;border:1px solid #dfe7ea;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.18);font:14px/1.5 Arial,sans-serif;color:#173d55">
+  <strong style="display:block;margin-bottom:5px;color:#0d2b3e">Help us improve Oulu Chem</strong>
+  <span>With your permission, we use Google Analytics to understand aggregate website visits and product-page interest. Analytics is optional and is not used for advertising.</span>
+  <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px">
+    <button type="button" onclick="ouluAcceptAnalytics()" style="padding:9px 14px;border:1px solid #12806f;border-radius:7px;background:#12806f;color:#fff;font-weight:600;cursor:pointer">Accept analytics</button>
+    <button type="button" onclick="ouluRejectAnalytics()" style="padding:9px 14px;border:1px solid #dfe7ea;border-radius:7px;background:#fff;color:#173d55;font-weight:600;cursor:pointer">Reject</button>
+    <a href="/privacy.html" style="align-self:center;color:#12806f">Privacy policy</a>
+  </div>
+</div>
 </body>
 </html>
