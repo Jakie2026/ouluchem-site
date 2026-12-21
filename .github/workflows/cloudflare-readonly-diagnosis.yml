@@ -37,6 +37,7 @@ jobs:
           API_BASE="https://api.cloudflare.com/client/v4"
           WORK="$(mktemp -d)"
           FAILURES=0
+          WARNINGS=0
           LAST_BODY=""
           LAST_HTTP=""
 
@@ -113,7 +114,8 @@ jobs:
           if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
             jq -r '.result | {id, tag, modified_on, etag, size, created_on, deployment_id, last_deployed_from, usage_model}' "$LAST_BODY"
           else
-            echo "::warning::Worker script read failed (HTTP ${LAST_HTTP})."
+            echo "::warning::Worker script read failed (HTTP ${LAST_HTTP}); HTTP 204 may indicate an endpoint response without a JSON body."
+            WARNINGS=$((WARNINGS + 1))
             jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
           fi
 
@@ -137,7 +139,8 @@ jobs:
           if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
             jq -r '.result[] | {type, hosts, status, validity_days, certificate_authority, certificates:[.certificates[]? | {expires_on, issuer, common_name}]}' "$LAST_BODY"
           else
-            echo "::warning::SSL certificate API not readable with current token (HTTP ${LAST_HTTP})."
+            echo "::warning::SSL certificate API not readable with current token (HTTP ${LAST_HTTP}); this is optional and does not imply public TLS failure."
+            WARNINGS=$((WARNINGS + 1))
             jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
           fi
 
@@ -170,21 +173,65 @@ jobs:
           done
 
           echo
-          echo "=== 9. GitHub main SHA vs Cloudflare latest deployment ==="
+          echo "=== 9. GitHub main SHA and deployment time correlation (not proof of source identity) ==="
           GH_MAIN_SHA="$(git ls-remote "https://github.com/${REPO}.git" refs/heads/main 2>/dev/null | cut -f1 || true)"
           echo "github_main_sha=${GH_MAIN_SHA:-<unknown>}"
+          GH_MAIN_COMMIT_DATE=""
+          DEPLOY_CREATED_ON=""
+          DEPLOYMENT_DELTA_SECONDS=""
+          if [ -n "${GH_MAIN_SHA}" ]; then
+            GH_COMMIT_HTTP="$(curl --silent --show-error --max-time 20 -o "${WORK}/github_main_commit.json" -w '%{http_code}' \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${REPO}/commits/${GH_MAIN_SHA}" 2>"${WORK}/github_commit.err")"
+            echo "github_main_commit_api_http=${GH_COMMIT_HTTP}"
+            if [ "${GH_COMMIT_HTTP}" = "200" ]; then
+              GH_MAIN_COMMIT_DATE="$(jq -r '.commit.committer.date // .commit.author.date // empty' "${WORK}/github_main_commit.json")"
+              echo "github_main_commit_timestamp=${GH_MAIN_COMMIT_DATE:-<unknown>}"
+            else
+              echo "::warning::Could not retrieve GitHub main commit timestamp."
+              WARNINGS=$((WARNINGS + 1))
+            fi
+          fi
+
+          if [ -s "${WORK}/worker_deployments.json" ] && jq_ok "${WORK}/worker_deployments.json"; then
+            DEPLOY_CREATED_ON="$(jq -r '.result.deployments[0].created_on // empty' "${WORK}/worker_deployments.json")"
+          fi
+          echo "cloudflare_latest_deployment_created_on=${DEPLOY_CREATED_ON:-<unknown>}"
+          echo "cloudflare_latest_deployment_commit_annotation=${DEPLOY_SHA:-<not-present>}"
+
+          if [ -n "${GH_MAIN_COMMIT_DATE}" ] && [ -n "${DEPLOY_CREATED_ON}" ]; then
+            GH_EPOCH="$(date -u -d "${GH_MAIN_COMMIT_DATE}" +%s 2>/dev/null || true)"
+            DEPLOY_EPOCH="$(date -u -d "${DEPLOY_CREATED_ON}" +%s 2>/dev/null || true)"
+            if [ -n "${GH_EPOCH}" ] && [ -n "${DEPLOY_EPOCH}" ]; then
+              DEPLOYMENT_DELTA_SECONDS="$((DEPLOY_EPOCH - GH_EPOCH))"
+              ABS_DELTA="${DEPLOYMENT_DELTA_SECONDS#-}"
+              echo "deployment_minus_commit_seconds=${DEPLOYMENT_DELTA_SECONDS}"
+              if [ "${ABS_DELTA}" -le 300 ]; then
+                echo "deployment_time_correlation=strong_temporal_correlation_not_proof"
+              else
+                echo "deployment_time_correlation=weak_or_unrelated_temporal_correlation_not_proof"
+              fi
+            else
+              echo "::warning::Could not parse one or both timestamps."
+              WARNINGS=$((WARNINGS + 1))
+            fi
+          else
+            echo "deployment_time_correlation=unknown (missing GitHub commit timestamp or Cloudflare deployment timestamp)"
+          fi
+
           if [ -n "${DEPLOY_SHA}" ] && [ -n "${GH_MAIN_SHA}" ]; then
             case "${GH_MAIN_SHA}" in
-              "${DEPLOY_SHA}"*) echo "github_main_matches_cloudflare_deployment=yes" ;;
+              "${DEPLOY_SHA}"*) echo "github_main_matches_cloudflare_deployment=yes (annotation comparison)" ;;
               *) echo "github_main_matches_cloudflare_deployment=no (deployment=${DEPLOY_SHA}, main=${GH_MAIN_SHA})" ;;
             esac
           else
-            echo "github_main_matches_cloudflare_deployment=unknown (deployment commit annotation not returned by API or git ls-remote failed)"
+            echo "github_main_matches_cloudflare_deployment=unknown (no commit annotation; timestamps are correlation only)"
           fi
 
           echo
           echo "=== SUMMARY ==="
           echo "failures=${FAILURES}"
+          echo "warnings=${WARNINGS}"
           echo "READ-ONLY CHECK COMPLETE. No DNS, Worker, route, certificate or deployment changes were made."
           if [ "${FAILURES}" -gt 0 ]; then
             echo "::error::${FAILURES} required read-only check(s) failed."
