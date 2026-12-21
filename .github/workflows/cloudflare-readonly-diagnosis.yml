@@ -8,69 +8,183 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: cloudflare-readonly-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   diagnose:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Inspect Cloudflare zone, DNS and Worker domains (read-only)
+      - name: Inspect Cloudflare zone, DNS, DNSSEC, Workers, SSL and public endpoints (read-only)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          REPO: Jakie2026/ouluchem-site
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+
+          echo "run_id=${GITHUB_RUN_ID} job_name=${GITHUB_JOB} workflow_sha=${GITHUB_SHA} ref=${GITHUB_REF}"
+
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::notice::Add repository secret CLOUDFLARE_API_TOKEN, then push a new commit to diagnose/cloudflare-readonly."
-            exit 0
+            echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not configured. Add it in Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
 
-          api() {
-            curl --silent --show-error --fail-with-body \
+          API_BASE="https://api.cloudflare.com/client/v4"
+          WORK="$(mktemp -d)"
+          FAILURES=0
+          LAST_BODY=""
+          LAST_HTTP=""
+
+          api_get() {
+            local name="$1" path="$2"
+            LAST_BODY="${WORK}/${name}.json"
+            LAST_HTTP="$(curl --silent --show-error --max-time 30 -o "$LAST_BODY" -w '%{http_code}' \
               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
               -H "Content-Type: application/json" \
-              "https://api.cloudflare.com/client/v4$1"
+              "${API_BASE}${path}" 2>"${WORK}/${name}.err")"
+            local rc=$?
+            if [ $rc -ne 0 ]; then
+              LAST_HTTP="curl_exit_${rc}"
+            fi
+            echo "[${name}] GET ${path} -> HTTP ${LAST_HTTP}"
+            if [ -s "${WORK}/${name}.err" ]; then
+              sed 's/^/  curl-stderr: /' "${WORK}/${name}.err"
+            fi
           }
 
-          echo "=== 1. Zone lookup ==="
-          ZONE_JSON="$(api '/zones?name=ouluchem.com')"
-          echo "$ZONE_JSON" | jq -e '.success == true and (.result | length == 1)' >/dev/null
-          ZONE_ID="$(echo "$ZONE_JSON" | jq -r '.result[0].id')"
-          ACCOUNT_ID="$(echo "$ZONE_JSON" | jq -r '.result[0].account.id')"
-          echo "$ZONE_JSON" | jq -r '.result[0] | {name,status,paused,name_servers,account_id:.account.id}'
+          jq_ok() { jq -e '.success == true' "$1" >/dev/null 2>&1; }
+
+          echo "=== 1. Zone lookup (Zone -> Zone -> Read) ==="
+          api_get zone '/zones?name=ouluchem.com'
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            ZONE_ID="$(jq -r '.result[0].id' "$LAST_BODY")"
+            ACCOUNT_ID="$(jq -r '.result[0].account.id' "$LAST_BODY")"
+            jq -r '.result[0] | {name, status, paused, type, name_servers, created_on, modified_on}' "$LAST_BODY"
+            echo "zone_id_masked=${ZONE_ID:0:6}...${ZONE_ID: -4}"
+            echo "account_id_masked=${ACCOUNT_ID:0:6}...${ACCOUNT_ID: -4}"
+          else
+            echo "::error::Zone lookup failed (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || cat "$LAST_BODY" 2>/dev/null || true
+            exit 1
+          fi
 
           echo
-          echo "=== 2. Published DNS records (TXT values masked except SPF/DMARC) ==="
-          DNS_JSON="$(api "/zones/$ZONE_ID/dns_records?per_page=100")"
-          echo "$DNS_JSON" | jq -e '.success == true' >/dev/null
-          echo "$DNS_JSON" | jq -r '
-            .result[] |
-            [
-              .type,
-              .name,
-              (if .type == "TXT" then
-                (if (.content | startswith("v=spf1")) or (.content | startswith("v=DMARC1"))
-                 then .content else "[TXT present; value masked]" end)
-               else .content end),
-              ("proxied=" + ((.proxied // false) | tostring))
-            ] | @tsv'
+          echo "=== 2. Published DNS records (Zone -> DNS -> Read) ==="
+          api_get dns_records "/zones/${ZONE_ID}/dns_records?per_page=100"
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            echo "records_count=$(jq '.result | length' "$LAST_BODY")"
+            jq -r '.result[] | [.type, .name, (if .type == "TXT" then (if (.content | startswith("v=spf1")) or (.content | startswith("v=DMARC1")) then .content else "[TXT present; value masked]" end) else .content end), ("proxied=" + ((.proxied // false) | tostring)), ("ttl=" + ((.ttl // 0) | tostring))] | @tsv' "$LAST_BODY"
+          else
+            echo "::error::DNS records lookup failed (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
+            FAILURES=$((FAILURES + 1))
+          fi
 
           echo
           echo "=== 3. DNSSEC state ==="
-          DNSSEC_JSON="$(api "/zones/$ZONE_ID/dnssec")"
-          echo "$DNSSEC_JSON" | jq -r 'if .success then (.result | {status,flags,algorithm,key_type,ds,modified_on}) else {success,errors} end'
-
-          echo
-          echo "=== 4. Worker custom domains for ouluchem.com ==="
-          if DOMAINS_JSON="$(api "/accounts/$ACCOUNT_ID/workers/domains?zone_name=ouluchem.com")"; then
-            echo "$DOMAINS_JSON" | jq -r '
-              if .success then
-                .result[] | {hostname,service,enabled,zone_name,cert_id}
-              else
-                {success,errors}
-              end'
+          api_get dnssec "/zones/${ZONE_ID}/dnssec"
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            jq -r '.result | {status, flags, algorithm, key_type, digest_algorithm, public_key_present:(.public_key != null and .public_key != ""), ds_count:((.ds // []) | length), modified_on}' "$LAST_BODY"
           else
-            echo "Worker-domain read failed. Token may need Workers Scripts Read permission."
+            echo "::warning::DNSSEC read failed (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
+            FAILURES=$((FAILURES + 1))
           fi
 
           echo
+          echo "=== 4. Worker custom domains ==="
+          api_get workers_domains "/accounts/${ACCOUNT_ID}/workers/domains?zone_name=ouluchem.com"
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            jq -r '.result[] | [.hostname, .service, ("enabled=" + ((.enabled // false) | tostring)), .zone_name, ("cert_id=" + (.cert_id // "-"))] | @tsv' "$LAST_BODY"
+          else
+            echo "::warning::Worker domains read failed (HTTP ${LAST_HTTP}); token may lack Account -> Workers Scripts -> Read."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
+            FAILURES=$((FAILURES + 1))
+          fi
+
+          echo
+          echo "=== 5. Worker script and deployments ==="
+          api_get worker_script "/accounts/${ACCOUNT_ID}/workers/scripts/ouluchem-site"
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            jq -r '.result | {id, tag, modified_on, etag, size, created_on, deployment_id, last_deployed_from, usage_model}' "$LAST_BODY"
+          else
+            echo "::warning::Worker script read failed (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
+          fi
+
+          api_get worker_deployments "/accounts/${ACCOUNT_ID}/workers/scripts/ouluchem-site/deployments"
+          DEPLOY_SHA=""
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            jq -r '.result.deployments[0:5][] | {id, source, strategy, created_on, author_email, annotations, versions}' "$LAST_BODY"
+            echo "--- latest deployment annotations (raw) ---"
+            jq -r '.result.deployments[0].annotations // {} | to_entries[] | "\(.key)=\(.value)"' "$LAST_BODY"
+            DEPLOY_SHA="$(jq -r '(.result.deployments[0].annotations // {}) | to_entries[] | select(.key | test("commit"; "i")) | .value' "$LAST_BODY" 2>/dev/null | head -1)"
+            echo "deployment_latest_commit_from_annotations=${DEPLOY_SHA:-<not present>}"
+          else
+            echo "::warning::Worker deployments read failed (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
+            FAILURES=$((FAILURES + 1))
+          fi
+
+          echo
+          echo "=== 6. Edge certificates (optional; requires SSL and Certificates -> Read) ==="
+          api_get ssl_cert_packs "/zones/${ZONE_ID}/ssl/certificate_packs?status=all"
+          if [ "${LAST_HTTP}" = "200" ] && jq_ok "$LAST_BODY"; then
+            jq -r '.result[] | {type, hosts, status, validity_days, certificate_authority, certificates:[.certificates[]? | {expires_on, issuer, common_name}]}' "$LAST_BODY"
+          else
+            echo "::warning::SSL certificate API not readable with current token (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || true
+          fi
+
+          echo
+          echo "=== 7. Public HTTP checks (no Cloudflare API permission needed) ==="
+          for url in \
+            "http://www.ouluchem.com/" \
+            "http://ouluchem.com/" \
+            "https://ouluchem.com/" \
+            "https://www.ouluchem.com/" \
+            "https://ouluchem.com/products/122431-37-2.html?x=1" \
+            "https://www.ouluchem.com/nonexistent-readonly-check-404"
+          do
+            HEADERS="$(curl --silent --show-error --max-time 25 -o /dev/null -D - -A "Mozilla/5.0 (readonly-diagnosis)" "$url" 2>&1 || true)"
+            STATUS_LINE="$(printf '%s\n' "$HEADERS" | grep -iE '^HTTP/' | tail -1 | tr -d '\r')"
+            LOCATION_LINE="$(printf '%s\n' "$HEADERS" | grep -iE '^location:' | head -1 | tr -d '\r')"
+            echo "${url} => ${STATUS_LINE:-<no response>}${LOCATION_LINE:+ | ${LOCATION_LINE}}"
+          done
+
+          echo
+          echo "=== 8. Public TLS certificate check ==="
+          for host in www.ouluchem.com ouluchem.com; do
+            echo "--- TLS ${host}:443 ---"
+            if command -v openssl >/dev/null 2>&1; then
+              CERT_OUT="$(echo | timeout 25 openssl s_client -servername "$host" -connect "${host}:443" 2>/dev/null | openssl x509 -noout -subject -issuer -dates 2>/dev/null || true)"
+              echo "${CERT_OUT:-<openssl s_client failed>}"
+            else
+              echo "openssl not available"
+            fi
+          done
+
+          echo
+          echo "=== 9. GitHub main SHA vs Cloudflare latest deployment ==="
+          GH_MAIN_SHA="$(git ls-remote "https://github.com/${REPO}.git" refs/heads/main | cut -f1)"
+          echo "github_main_sha=${GH_MAIN_SHA:-<unknown>}"
+          if [ -n "${DEPLOY_SHA}" ] && [ -n "${GH_MAIN_SHA}" ]; then
+            case "${GH_MAIN_SHA}" in
+              "${DEPLOY_SHA}"*) echo "github_main_matches_cloudflare_deployment=yes" ;;
+              *) echo "github_main_matches_cloudflare_deployment=no (deployment=${DEPLOY_SHA}, main=${GH_MAIN_SHA})" ;;
+            esac
+          else
+            echo "github_main_matches_cloudflare_deployment=unknown (deployment commit annotation not returned by API or git ls-remote failed)"
+          fi
+
+          echo
+          echo "=== SUMMARY ==="
+          echo "failures=${FAILURES}"
           echo "READ-ONLY CHECK COMPLETE. No DNS, Worker, route, certificate or deployment changes were made."
+          if [ "${FAILURES}" -gt 0 ]; then
+            echo "::error::${FAILURES} required read-only check(s) failed."
+            exit 1
+          fi
