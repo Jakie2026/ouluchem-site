@@ -23,6 +23,8 @@ jobs:
           REPO: Jakie2026/ouluchem-site
         shell: bash
         run: |
+          # GitHub runs bash with -e by default; each check below handles failures explicitly.
+          set +e
           set -uo pipefail
 
           echo "run_id=${GITHUB_RUN_ID} job_name=${GITHUB_JOB} workflow_sha=${GITHUB_SHA} ref=${GITHUB_REF}"
@@ -150,8 +152,8 @@ jobs:
             "https://www.ouluchem.com/nonexistent-readonly-check-404"
           do
             HEADERS="$(curl --silent --show-error --max-time 25 -o /dev/null -D - -A "Mozilla/5.0 (readonly-diagnosis)" "$url" 2>&1 || true)"
-            STATUS_LINE="$(printf '%s\n' "$HEADERS" | grep -iE '^HTTP/' | tail -1 | tr -d '\r')"
-            LOCATION_LINE="$(printf '%s\n' "$HEADERS" | grep -iE '^location:' | head -1 | tr -d '\r')"
+            STATUS_LINE="$(printf '%s\n' "$HEADERS" | grep -iE '^HTTP/' | tail -1 | tr -d '\r' || true)"
+            LOCATION_LINE="$(printf '%s\n' "$HEADERS" | grep -iE '^location:' | head -1 | tr -d '\r' || true)"
             echo "${url} => ${STATUS_LINE:-<no response>}${LOCATION_LINE:+ | ${LOCATION_LINE}}"
           done
 
@@ -169,7 +171,7 @@ jobs:
 
           echo
           echo "=== 9. GitHub main SHA vs Cloudflare latest deployment ==="
-          GH_MAIN_SHA="$(git ls-remote "https://github.com/${REPO}.git" refs/heads/main | cut -f1)"
+          GH_MAIN_SHA="$(git ls-remote "https://github.com/${REPO}.git" refs/heads/main 2>/dev/null | cut -f1 || true)"
           echo "github_main_sha=${GH_MAIN_SHA:-<unknown>}"
           if [ -n "${DEPLOY_SHA}" ] && [ -n "${GH_MAIN_SHA}" ]; then
             case "${GH_MAIN_SHA}" in
