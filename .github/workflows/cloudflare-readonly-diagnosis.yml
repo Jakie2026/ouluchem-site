@@ -1,6 +1,9 @@
 name: Cloudflare read-only diagnosis
 
 on:
+  push:
+    branches:
+      - diagnose/cloudflare-readonly
   workflow_dispatch:
 
 permissions: {}
@@ -17,8 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN"
-            exit 1
+            echo "::notice::Add repository secret CLOUDFLARE_API_TOKEN, then push a new commit to diagnose/cloudflare-readonly."
+            exit 0
           fi
 
           api() {
