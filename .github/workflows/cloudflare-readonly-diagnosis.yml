@@ -1,0 +1,73 @@
+name: Cloudflare read-only diagnosis
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect Cloudflare zone, DNS and Worker domains (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::Missing repository secret CLOUDFLARE_API_TOKEN"
+            exit 1
+          fi
+
+          api() {
+            curl --silent --show-error --fail-with-body \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              "https://api.cloudflare.com/client/v4$1"
+          }
+
+          echo "=== 1. Zone lookup ==="
+          ZONE_JSON="$(api '/zones?name=ouluchem.com')"
+          echo "$ZONE_JSON" | jq -e '.success == true and (.result | length == 1)' >/dev/null
+          ZONE_ID="$(echo "$ZONE_JSON" | jq -r '.result[0].id')"
+          ACCOUNT_ID="$(echo "$ZONE_JSON" | jq -r '.result[0].account.id')"
+          echo "$ZONE_JSON" | jq -r '.result[0] | {name,status,paused,name_servers,account_id:.account.id}'
+
+          echo
+          echo "=== 2. Published DNS records (TXT values masked except SPF/DMARC) ==="
+          DNS_JSON="$(api "/zones/$ZONE_ID/dns_records?per_page=100")"
+          echo "$DNS_JSON" | jq -e '.success == true' >/dev/null
+          echo "$DNS_JSON" | jq -r '
+            .result[] |
+            [
+              .type,
+              .name,
+              (if .type == "TXT" then
+                (if (.content | startswith("v=spf1")) or (.content | startswith("v=DMARC1"))
+                 then .content else "[TXT present; value masked]" end)
+               else .content end),
+              ("proxied=" + ((.proxied // false) | tostring))
+            ] | @tsv'
+
+          echo
+          echo "=== 3. DNSSEC state ==="
+          DNSSEC_JSON="$(api "/zones/$ZONE_ID/dnssec")"
+          echo "$DNSSEC_JSON" | jq -r 'if .success then (.result | {status,flags,algorithm,key_type,ds,modified_on}) else {success,errors} end'
+
+          echo
+          echo "=== 4. Worker custom domains for ouluchem.com ==="
+          if DOMAINS_JSON="$(api "/accounts/$ACCOUNT_ID/workers/domains?zone_name=ouluchem.com")"; then
+            echo "$DOMAINS_JSON" | jq -r '
+              if .success then
+                .result[] | {hostname,service,enabled,zone_name,cert_id}
+              else
+                {success,errors}
+              end'
+          else
+            echo "Worker-domain read failed. Token may need Workers Scripts Read permission."
+          fi
+
+          echo
+          echo "READ-ONLY CHECK COMPLETE. No DNS, Worker, route, certificate or deployment changes were made."
