@@ -1,0 +1,210 @@
+name: Cloudflare read-only analytics
+
+on:
+  push:
+    branches:
+      - diagnose/cloudflare-readonly
+    paths:
+      - .github/workflows/cloudflare-readonly-analytics.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cloudflare-readonly-analytics-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analytics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Query Cloudflare zone analytics and firewall events (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+
+          echo "run_id=${GITHUB_RUN_ID} job=${GITHUB_JOB} workflow_sha=${GITHUB_SHA} ref=${GITHUB_REF}"
+
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
+            echo "::error::Repository secret CLOUDFLARE_API_TOKEN is not configured."
+            exit 1
+          fi
+
+          API_BASE="https://api.cloudflare.com/client/v4"
+          WORK="$(mktemp -d)"
+          FAILURES=0
+          WARNINGS=0
+          LAST_HTTP=""
+          LAST_BODY=""
+
+          START_DATE="$(date -u -d '6 days ago' +%F)"
+          END_DATE="$(date -u +%F)"
+          START_TS="$(date -u -d '7 days ago 00:00:00' '+%Y-%m-%dT%H:%M:%SZ')"
+          END_TS="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          echo "daily_window_utc=${START_DATE}..${END_DATE}"
+          echo "adaptive_window_utc=${START_TS}..${END_TS}"
+
+          api_get() {
+            local name="$1" path="$2"
+            LAST_BODY="${WORK}/${name}.json"
+            LAST_HTTP="$(curl --silent --show-error --max-time 30 -o "$LAST_BODY" -w '%{http_code}' \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              "${API_BASE}${path}" 2>"${WORK}/${name}.err")"
+            local rc=$?
+            if [ $rc -ne 0 ]; then LAST_HTTP="curl_exit_${rc}"; fi
+            echo "[${name}] GET ${path} -> HTTP ${LAST_HTTP}"
+            if [ -s "${WORK}/${name}.err" ]; then sed 's/^/  curl-stderr: /' "${WORK}/${name}.err"; fi
+          }
+
+          gql() {
+            local name="$1" query="$2" vars_json="$3"
+            local out="${WORK}/${name}.json"
+            local payload="${WORK}/${name}.payload.json"
+            jq -cn --arg query "$query" --argjson variables "$vars_json" '{query: $query, variables: $variables}' > "$payload"
+            LAST_HTTP="$(curl --silent --show-error --max-time 45 -o "$out" -w '%{http_code}' \
+              -X POST "${API_BASE}/graphql" \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              -H "Content-Type: application/json" \
+              --data-binary "@${payload}" 2>"${WORK}/${name}.err")"
+            local rc=$?
+            if [ $rc -ne 0 ]; then LAST_HTTP="curl_exit_${rc}"; fi
+            echo "[${name}] POST /graphql -> HTTP ${LAST_HTTP}"
+            if [ -s "${WORK}/${name}.err" ]; then sed 's/^/  curl-stderr: /' "${WORK}/${name}.err"; fi
+            if [ "${LAST_HTTP}" != "200" ]; then
+              echo "  response: $(tr -d '\n' < "$out" | cut -c1-500)"
+              return 1
+            fi
+            if jq -e '(.errors // []) | length > 0' "$out" >/dev/null 2>&1; then
+              echo "  graphql_errors: $(jq -c '.errors' "$out")"
+              return 1
+            fi
+            if ! jq -e '.data != null' "$out" >/dev/null 2>&1; then
+              echo "  graphql_response_missing_data"
+              return 1
+            fi
+            return 0
+          }
+
+          echo "=== 1. Zone lookup ==="
+          api_get zone '/zones?name=ouluchem.com'
+          if [ "${LAST_HTTP}" = "200" ] && jq -e '.success == true' "$LAST_BODY" >/dev/null 2>&1; then
+            ZONE_ID="$(jq -r '.result[0].id' "$LAST_BODY")"
+            echo "zone_name=$(jq -r '.result[0].name' "$LAST_BODY")"
+            echo "zone_id_masked=${ZONE_ID:0:6}...${ZONE_ID: -4}"
+            echo "zone_status=$(jq -r '.result[0].status' "$LAST_BODY")"
+          else
+            echo "::error::Zone lookup failed (HTTP ${LAST_HTTP})."
+            jq -c '{success,errors}' "$LAST_BODY" 2>/dev/null || cat "$LAST_BODY" 2>/dev/null || true
+            exit 1
+          fi
+
+          V_DAILY="$(jq -cn --arg z "$ZONE_ID" --arg s "$START_DATE" --arg e "$END_DATE" '{zoneTag:$z,start:$s,end:$e}')"
+          V_ADAPTIVE="$(jq -cn --arg z "$ZONE_ID" --arg s "$START_TS" --arg e "$END_TS" '{zoneTag:$z,start:$s,end:$e}')"
+
+          echo
+          echo "=== 2. Daily totals (httpRequests1dGroups, last 7 days UTC) ==="
+          Q_DAILY='query($zoneTag: string, $start: Date, $end: Date) { viewer { zones(filter: { zoneTag: $zoneTag }) { httpRequests1dGroups(limit: 100, filter: { date_geq: $start, date_leq: $end }, orderBy: [date_ASC]) { dimensions { date } sum { requests pageViews cachedRequests bytes threats } uniq { uniques } } } } }'
+          if gql daily_7d "$Q_DAILY" "$V_DAILY"; then
+            echo -e "date\trequests\tpageViews\tapprox_uniques\tcachedRequests\tthreats"
+            jq -r '.data.viewer.zones[0].httpRequests1dGroups // [] | .[] | [.dimensions.date, .sum.requests, (.sum.pageViews // 0), (.uniq.uniques // 0), (.sum.cachedRequests // 0), (.sum.threats // 0)] | @tsv' "${WORK}/daily_7d.json"
+          else
+            echo "::warning::Daily totals query failed."
+            FAILURES=$((FAILURES + 1))
+          fi
+
+          echo
+          echo "=== 3. Top request paths (httpRequestsAdaptiveGroups, eyeball requests) ==="
+          Q_PATHS='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { httpRequestsAdaptiveGroups(limit: 50, filter: { datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball" }, orderBy: [count_DESC]) { count sum { visits edgeResponseBytes } dimensions { clientRequestHTTPHost clientRequestPath edgeResponseStatus } } } } }'
+          if gql paths "$Q_PATHS" "$V_ADAPTIVE"; then
+            echo -e "count\testimated_visits\thost\tpath\tstatus"
+            jq -r '.data.viewer.zones[0].httpRequestsAdaptiveGroups // [] | .[] | [.count, (.sum.visits // 0), .dimensions.clientRequestHTTPHost, .dimensions.clientRequestPath, .dimensions.edgeResponseStatus] | @tsv' "${WORK}/paths.json"
+          else
+            echo "::warning::Top paths query failed."
+            FAILURES=$((FAILURES + 1))
+          fi
+
+          echo
+          echo "=== 4. Top visitor countries (httpRequestsAdaptiveGroups, eyeball requests) ==="
+          Q_COUNTRIES='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { httpRequestsAdaptiveGroups(limit: 30, filter: { datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball" }, orderBy: [count_DESC]) { count sum { visits } dimensions { clientCountryName } } } } }'
+          if gql countries "$Q_COUNTRIES" "$V_ADAPTIVE"; then
+            echo -e "count\testimated_visits\tcountry"
+            jq -r '.data.viewer.zones[0].httpRequestsAdaptiveGroups // [] | .[] | [.count, (.sum.visits // 0), .dimensions.clientCountryName] | @tsv' "${WORK}/countries.json"
+          else
+            echo "::warning::Top countries query failed."
+            FAILURES=$((FAILURES + 1))
+          fi
+
+          echo
+          echo "=== 5. Top referrer hosts (httpRequestsAdaptiveGroups, eyeball requests) ==="
+          Q_REFERRERS='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { httpRequestsAdaptiveGroups(limit: 30, filter: { datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball" }, orderBy: [count_DESC]) { count sum { visits } dimensions { clientRefererHost } } } } }'
+          if gql referrers "$Q_REFERRERS" "$V_ADAPTIVE"; then
+            echo -e "count\testimated_visits\treferrer_host"
+            jq -r '.data.viewer.zones[0].httpRequestsAdaptiveGroups // [] | .[] | [.count, (.sum.visits // 0), (.dimensions.clientRefererHost // "")] | @tsv' "${WORK}/referrers.json"
+          else
+            echo "::warning::Referrer query failed."
+            WARNINGS=$((WARNINGS + 1))
+          fi
+
+          echo
+          echo "=== 6. Top user agents and likely bot separation (heuristic, NOT true human visitors) ==="
+          Q_UAS='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { httpRequestsAdaptiveGroups(limit: 50, filter: { datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball" }, orderBy: [count_DESC]) { count dimensions { userAgent verifiedBotCategory } } } } }'
+          if gql user_agents "$Q_UAS" "$V_ADAPTIVE"; then
+            echo -e "count\tverified_bot_category\tuser_agent"
+            jq -r '.data.viewer.zones[0].httpRequestsAdaptiveGroups // [] | .[] | [.count, (.dimensions.verifiedBotCategory // ""), (.dimensions.userAgent // "")] | @tsv' "${WORK}/user_agents.json" | tee "${WORK}/user_agents.tsv"
+            echo "--- heuristic summary (classification is approximate) ---"
+            tail -n +2 "${WORK}/user_agents.tsv" | awk -F'\t' 'BEGIN{bot=0;nonbot=0;total=0} {c=$1+0; total+=c; cat=tolower($2); ua=tolower($3); if (cat != "" || ua ~ /(bot|crawler|spider|slurp|headless|python-requests|curl\/|wget|go-http-client|okhttp|monitor|uptime|semrush|ahrefs|mj12|petal|applebot|googlebot|bingbot|duckduck|baiduspider|yandex|facebookexternalhit|bingpreview)/) bot+=c; else nonbot+=c} END{printf "top_ua_sampled_requests=%d\nestimated_bot_or_nonbrowser_requests=%d\nestimated_other_requests=%d\n", total, bot, nonbot}'
+          else
+            echo "::warning::User-agent query failed."
+            WARNINGS=$((WARNINGS + 1))
+          fi
+
+          echo
+          echo "=== 7. Response status distribution (httpRequestsAdaptiveGroups, eyeball requests) ==="
+          Q_STATUS='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { httpRequestsAdaptiveGroups(limit: 30, filter: { datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball" }, orderBy: [count_DESC]) { count dimensions { edgeResponseStatus } } } } }'
+          if gql statuses "$Q_STATUS" "$V_ADAPTIVE"; then
+            echo -e "count\tstatus"
+            jq -r '.data.viewer.zones[0].httpRequestsAdaptiveGroups // [] | .[] | [.count, .dimensions.edgeResponseStatus] | @tsv' "${WORK}/statuses.json"
+          else
+            echo "::warning::Status distribution query failed."
+            WARNINGS=$((WARNINGS + 1))
+          fi
+
+          echo
+          echo "=== 8. Firewall events by action and source (block/challenge/etc.) ==="
+          Q_FW_ACTIONS='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { firewallEventsAdaptiveGroups(limit: 100, filter: { datetime_geq: $start, datetime_lt: $end }, orderBy: [count_DESC]) { count dimensions { action source } } } } }'
+          if gql firewall_actions "$Q_FW_ACTIONS" "$V_ADAPTIVE"; then
+            echo -e "count\taction\tsource"
+            jq -r '.data.viewer.zones[0].firewallEventsAdaptiveGroups // [] | .[] | [.count, (.dimensions.action // ""), (.dimensions.source // "")] | @tsv' "${WORK}/firewall_actions.json"
+            echo "--- action totals ---"
+            jq -r '.data.viewer.zones[0].firewallEventsAdaptiveGroups // [] | group_by(.dimensions.action) | .[] | [(. | map(.count) | add), .[0].dimensions.action] | @tsv' "${WORK}/firewall_actions.json"
+          else
+            echo "::warning::Firewall events query failed; token may lack firewall analytics visibility or dataset unavailable."
+            WARNINGS=$((WARNINGS + 1))
+          fi
+
+          echo
+          echo "=== 9. Firewall events by action, country and path (top 50) ==="
+          Q_FW_DETAIL='query($zoneTag: string, $start: Time, $end: Time) { viewer { zones(filter: { zoneTag: $zoneTag }) { firewallEventsAdaptiveGroups(limit: 50, filter: { datetime_geq: $start, datetime_lt: $end }, orderBy: [count_DESC]) { count dimensions { action clientCountryName clientRequestPath source } } } } }'
+          if gql firewall_detail "$Q_FW_DETAIL" "$V_ADAPTIVE"; then
+            echo -e "count\taction\tcountry\tpath\tsource"
+            jq -r '.data.viewer.zones[0].firewallEventsAdaptiveGroups // [] | .[] | [.count, (.dimensions.action // ""), (.dimensions.clientCountryName // ""), (.dimensions.clientRequestPath // ""), (.dimensions.source // "")] | @tsv' "${WORK}/firewall_detail.json"
+          else
+            echo "::warning::Firewall events detail query failed."
+            WARNINGS=$((WARNINGS + 1))
+          fi
+
+          echo
+          echo "=== SUMMARY ==="
+          echo "failures=${FAILURES}"
+          echo "warnings=${WARNINGS}"
+          echo "NOTE: Cloudflare requests are HTTP edge requests and include bots/scanners. They are NOT equivalent to GA4 users or sessions."
+          echo "READ-ONLY ANALYTICS COMPLETE. No DNS, Worker, route, certificate, redirect, or production changes were made."
+          if [ "${FAILURES}" -gt 0 ]; then
+            echo "::error::${FAILURES} required read-only analytics query(s) failed."
+            exit 1
+          fi
